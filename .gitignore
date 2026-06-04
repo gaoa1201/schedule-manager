@@ -1,0 +1,4 @@
+schedule
+*.o
+*.tmp
+schedules.txt
