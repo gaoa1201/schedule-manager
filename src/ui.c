@@ -128,13 +128,6 @@ static int parse_duration_minutes(const char *text, long *minutes) {
     return 1;
 }
 
-static void show_brief_list(ScheduleList *list) {
-    list_sort_by_start_time(list);
-
-    for (size_t i = 0; i < list->size; i++) {
-        print_schedule_brief(&list->items[i]);
-    }
-}
 
 static int prompt_id(const char *prompt, int *out_id) {
     char buffer[MAX_LEN];
@@ -624,32 +617,6 @@ static void query_upcoming(const char *data_file, ScheduleList *list) {
 
 
 
-static void show_raw_file(const char *data_file) {
-    clear_screen();
-    print_title("查看原始数据文件");
-
-    FILE *fp = fopen(data_file, "r");
-    if (fp == NULL) {
-        print_warning("数据文件尚未创建。");
-        wait_enter();
-        return;
-    }
-
-    char line[LINE_LEN];
-    int empty = 1;
-
-    while (fgets(line, sizeof(line), fp) != NULL) {
-        printf("%s", line);
-        empty = 0;
-    }
-
-    if (empty) {
-        print_warning("数据文件为空。");
-    }
-
-    fclose(fp);
-    wait_enter();
-}
 
 void run_app(const char *data_file) {
     ScheduleList list;
@@ -673,7 +640,6 @@ void run_app(const char *data_file) {
         printf("w. 按关键词查询\n");
         printf("e. 按日期范围查询\n");
         printf("r. 查看未来未完成日程\n");
-        printf("f. 查看原始数据文件\n");
         printf("0. 退出系统\n");
 
         char choice[MAX_LEN];
@@ -690,7 +656,6 @@ void run_app(const char *data_file) {
         } else if (strcmp(choice, "r") == 0 || strcmp(choice, "R") == 0) {
             query_upcoming(data_file, &list);
         } else if (strcmp(choice, "f") == 0 || strcmp(choice, "F") == 0) {
-            show_raw_file(data_file);
         } else if (strcmp(choice, "0") == 0) {
             save_if_dirty(data_file, &list);
             clear_screen();
