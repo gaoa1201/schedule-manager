@@ -363,24 +363,28 @@ static void draw_main_screen(UiState *state) {
 
     mvhline(help_top - 1, 0, '-', cols);
 
-    attron(COLOR_PAIR(PAIR_HINT));
-    mvprintw(help_top,     2, "^N 新建");
-    mvprintw(help_top,    16, "^F 搜索");
-    mvprintw(help_top,    30, "^R 日期");
-    mvprintw(help_top,    44, "^U 未来");
-    mvprintw(help_top,    58, "^A 全部");
+    attron(A_REVERSE);
+    mvhline(help_top, 0, ' ', cols);
+    mvhline(help_top + 1, 0, ' ', cols);
+    mvhline(help_top + 2, 0, ' ', cols);
 
-    mvprintw(help_top + 1, 2, "^E 编辑");
-    mvprintw(help_top + 1,16, "^D 删除");
-    mvprintw(help_top + 1,30, "^T 切换状态");
-    mvprintw(help_top + 1,50, "^S 保存");
+    mvprintw(help_top,      2, "^N 新建");
+    mvprintw(help_top,     18, "^F 搜索");
+    mvprintw(help_top,     34, "^R 范围");
+    mvprintw(help_top,     50, "^U 未来");
+    mvprintw(help_top,     66, "^A 全部");
 
-    mvprintw(help_top + 2, 2, "Enter 详情");
-    mvprintw(help_top + 2,18, "↑/↓ 移动");
-    mvprintw(help_top + 2,34, "PgUp/PgDn 翻页");
-    mvprintw(help_top + 2,56, "^Z 返回/取消");
-    mvprintw(help_top + 2,74, "^X 退出");
-    attroff(COLOR_PAIR(PAIR_HINT));
+    mvprintw(help_top + 1,  2, "^E 编辑");
+    mvprintw(help_top + 1, 18, "^D 删除");
+    mvprintw(help_top + 1, 34, "^T 状态");
+    mvprintw(help_top + 1, 50, "^S 保存");
+    mvprintw(help_top + 1, 66, "^X 退出");
+
+    mvprintw(help_top + 2,  2, "Enter 查看");
+    mvprintw(help_top + 2, 18, "↑↓ 移动");
+    mvprintw(help_top + 2, 34, "PgUp/PgDn");
+    mvprintw(help_top + 2, 50, "^Z 返回");
+    attroff(A_REVERSE);
 
     refresh();
 }
