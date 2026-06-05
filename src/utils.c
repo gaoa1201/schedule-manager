@@ -17,7 +17,8 @@ static int g_has_old_tstp_action = 0;
 static void ctrl_z_handler(int signo) {
     (void)signo;
     g_cancel_requested = 1;
-    write(STDOUT_FILENO, "\n", 1);
+    ssize_t unused = write(STDOUT_FILENO, "\n", 1);
+    (void)unused;
 }
 
 void setup_ctrl_z_cancel(void) {
