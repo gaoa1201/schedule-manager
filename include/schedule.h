@@ -54,6 +54,10 @@ int load_schedules(const char *file_path, ScheduleList *list);
 int save_schedules_atomic(const char *file_path, const ScheduleList *list);
 
 /* utils.c */
+void setup_ctrl_z_cancel(void);
+void restore_ctrl_z_cancel(void);
+int input_cancel_requested(void);
+void input_clear_cancel_requested(void);
 void clear_screen(void);
 void wait_enter(void);
 void safe_copy(char *dest, const char *src, size_t size);

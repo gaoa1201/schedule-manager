@@ -1,8 +1,52 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "schedule.h"
 
 #include <ctype.h>
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t g_cancel_requested = 0;
+static struct sigaction g_old_tstp_action;
+static int g_has_old_tstp_action = 0;
+
+static void ctrl_z_handler(int signo) {
+    (void)signo;
+    g_cancel_requested = 1;
+    write(STDOUT_FILENO, "\n", 1);
+}
+
+void setup_ctrl_z_cancel(void) {
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = ctrl_z_handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+
+    if (sigaction(SIGTSTP, &action, &g_old_tstp_action) == 0) {
+        g_has_old_tstp_action = 1;
+        atexit(restore_ctrl_z_cancel);
+    }
+}
+
+void restore_ctrl_z_cancel(void) {
+    if (g_has_old_tstp_action) {
+        sigaction(SIGTSTP, &g_old_tstp_action, NULL);
+        g_has_old_tstp_action = 0;
+    }
+}
+
+int input_cancel_requested(void) {
+    return g_cancel_requested ? 1 : 0;
+}
+
+void input_clear_cancel_requested(void) {
+    g_cancel_requested = 0;
+}
 
 void clear_screen(void) {
     printf("\033[2J\033[H");
@@ -12,8 +56,19 @@ void wait_enter(void) {
     printf("\n按回车键继续...");
     fflush(stdout);
 
+    input_clear_cancel_requested();
+    errno = 0;
+
     int ch;
     while ((ch = getchar()) != '\n' && ch != EOF) {
+        if (input_cancel_requested()) {
+            clearerr(stdin);
+            return;
+        }
+    }
+
+    if (input_cancel_requested() || errno == EINTR) {
+        clearerr(stdin);
     }
 }
 
@@ -60,11 +115,23 @@ void trim_spaces(char *str) {
 }
 
 void input_line(const char *prompt, char *buffer, size_t size) {
+    if (buffer == NULL || size == 0) {
+        return;
+    }
+
     printf("%s", prompt);
     fflush(stdout);
 
+    input_clear_cancel_requested();
+    errno = 0;
+
     if (fgets(buffer, (int)size, stdin) == NULL) {
         buffer[0] = '\0';
+
+        if (input_cancel_requested() || errno == EINTR) {
+            clearerr(stdin);
+        }
+
         return;
     }
 
@@ -74,6 +141,11 @@ void input_line(const char *prompt, char *buffer, size_t size) {
 void input_required(const char *prompt, char *buffer, size_t size) {
     while (1) {
         input_line(prompt, buffer, size);
+
+        if (input_cancel_requested()) {
+            buffer[0] = '\0';
+            return;
+        }
 
         if (strlen(buffer) > 0) {
             return;
@@ -189,6 +261,11 @@ int format_datetime(time_t value, char *buffer, size_t size) {
 void input_datetime(const char *prompt, char *buffer, size_t size) {
     while (1) {
         input_required(prompt, buffer, size);
+
+        if (input_cancel_requested()) {
+            buffer[0] = '\0';
+            return;
+        }
 
         if (parse_datetime(buffer, NULL, 0)) {
             return;

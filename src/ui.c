@@ -40,6 +40,43 @@ static const char *show_empty(const char *text) {
     return text;
 }
 
+static void print_cancel_hint(void) {
+    printf(C_DIM "提示：按 Ctrl+Z 可取消当前操作并返回上级菜单。\n\n" C_RESET);
+}
+
+static int input_line_or_cancel(const char *prompt, char *buffer, size_t size) {
+    input_line(prompt, buffer, size);
+    return !input_cancel_requested();
+}
+
+static int input_required_or_cancel(const char *prompt, char *buffer, size_t size) {
+    while (1) {
+        if (!input_line_or_cancel(prompt, buffer, size)) {
+            return 0;
+        }
+
+        if (strlen(buffer) > 0) {
+            return 1;
+        }
+
+        printf("输入不能为空，请重新输入。\n");
+    }
+}
+
+static int input_datetime_or_cancel(const char *prompt, char *buffer, size_t size) {
+    while (1) {
+        if (!input_required_or_cancel(prompt, buffer, size)) {
+            return 0;
+        }
+
+        if (parse_datetime(buffer, NULL, 0)) {
+            return 1;
+        }
+
+        printf("时间格式错误，请输入 YYYY-MM-DD 或 YYYY-MM-DD HH:MM。\n");
+    }
+}
+
 static void print_title(const char *title) {
     printf(C_CYAN "============================================================\n" C_RESET);
     printf(C_BOLD C_CYAN "                  %s\n" C_RESET, title);
@@ -128,11 +165,12 @@ static int parse_duration_minutes(const char *text, long *minutes) {
     return 1;
 }
 
-
 static int prompt_id(const char *prompt, int *out_id) {
     char buffer[MAX_LEN];
 
-    input_required(prompt, buffer, MAX_LEN);
+    if (!input_required_or_cancel(prompt, buffer, MAX_LEN)) {
+        return -1;
+    }
 
     if (sscanf(buffer, "%d", out_id) != 1 || *out_id <= 0) {
         print_error("ID 必须是正整数。");
@@ -145,20 +183,28 @@ static int prompt_id(const char *prompt, int *out_id) {
 static void add_schedule_ui(const char *data_file, ScheduleList *list) {
     clear_screen();
     print_title("新建日程");
+    print_cancel_hint();
 
     Schedule item;
     memset(&item, 0, sizeof(item));
 
     item.id = list_next_id(list);
 
-    input_required("请输入标题：", item.title, MAX_LEN);
-    input_datetime("请输入开始时间，例如 2026-06-05 14:00：", item.start_time, MAX_LEN);
+    if (!input_required_or_cancel("请输入标题：", item.title, MAX_LEN)) {
+        return;
+    }
+
+    if (!input_datetime_or_cancel("请输入开始时间，例如 2026-06-05 14:00：", item.start_time, MAX_LEN)) {
+        return;
+    }
 
     time_t start_time = 0;
     parse_datetime(item.start_time, &start_time, 0);
 
     char duration_text[MAX_LEN];
-    input_line("请输入持续时间，单位为分钟；直接回车则手动输入结束时间，例如 0、30、90：", duration_text, MAX_LEN);
+    if (!input_line_or_cancel("请输入持续时间，单位为分钟；直接回车则手动输入结束时间，例如 0、30、90：", duration_text, MAX_LEN)) {
+        return;
+    }
 
     if (duration_text[0] != '\0') {
         long duration_minutes = 0;
@@ -185,11 +231,18 @@ static void add_schedule_ui(const char *data_file, ScheduleList *list) {
 
         printf(C_GREEN "已自动计算结束时间：%s\n" C_RESET, item.end_time);
     } else {
-        input_datetime("请输入结束时间，例如 2026-06-05 16:00：", item.end_time, MAX_LEN);
+        if (!input_datetime_or_cancel("请输入结束时间，例如 2026-06-05 16:00：", item.end_time, MAX_LEN)) {
+            return;
+        }
     }
 
-    input_line("请输入地点，可留空：", item.location, MAX_LEN);
-    input_line("请输入备注，可留空：", item.note, MAX_LEN);
+    if (!input_line_or_cancel("请输入地点，可留空：", item.location, MAX_LEN)) {
+        return;
+    }
+
+    if (!input_line_or_cancel("请输入备注，可留空：", item.note, MAX_LEN)) {
+        return;
+    }
 
     time_t end_time = 0;
     parse_datetime(item.end_time, &end_time, 0);
@@ -236,8 +289,11 @@ static void show_result_list(ScheduleList *list, const int *indices, size_t resu
 static void modify_schedule_ui(const char *data_file, ScheduleList *list, int index) {
     clear_screen();
     print_title("修改日程");
+    print_cancel_hint();
 
     Schedule *item = &list->items[index];
+    Schedule updated = *item;
+    int changed = 0;
 
     printf("当前日程：\n");
     print_schedule_detail(item);
@@ -245,51 +301,58 @@ static void modify_schedule_ui(const char *data_file, ScheduleList *list, int in
     printf("\n直接回车表示保持原内容不变。地点或备注输入 - 表示清空。\n\n");
 
     char input[MAX_LEN];
+    char prompt[MAX_LEN * 2];
 
-    printf("标题 [%s]：", show_empty(item->title));
-    if (fgets(input, sizeof(input), stdin) != NULL) {
-        trim_spaces(input);
-        if (input[0] != '\0') {
-            sanitize_field(input);
-            safe_copy(item->title, input, MAX_LEN);
-            list->dirty = 1;
+    snprintf(prompt, sizeof(prompt), "标题 [%s]：", show_empty(updated.title));
+    if (!input_line_or_cancel(prompt, input, MAX_LEN)) {
+        return;
+    }
+    if (input[0] != '\0') {
+        sanitize_field(input);
+        if (strcmp(updated.title, input) != 0) {
+            safe_copy(updated.title, input, MAX_LEN);
+            changed = 1;
         }
     }
 
-    printf("开始时间 [%s]：", show_empty(item->start_time));
-    if (fgets(input, sizeof(input), stdin) != NULL) {
-        trim_spaces(input);
-        if (input[0] != '\0') {
-            if (!parse_datetime(input, NULL, 0)) {
-                print_error("开始时间格式错误。");
-                wait_enter();
-                return;
-            }
+    snprintf(prompt, sizeof(prompt), "开始时间 [%s]：", show_empty(updated.start_time));
+    if (!input_line_or_cancel(prompt, input, MAX_LEN)) {
+        return;
+    }
+    if (input[0] != '\0') {
+        if (!parse_datetime(input, NULL, 0)) {
+            print_error("开始时间格式错误。");
+            wait_enter();
+            return;
+        }
 
-            safe_copy(item->start_time, input, MAX_LEN);
-            list->dirty = 1;
+        if (strcmp(updated.start_time, input) != 0) {
+            safe_copy(updated.start_time, input, MAX_LEN);
+            changed = 1;
         }
     }
 
-    printf("结束时间 [%s]：", show_empty(item->end_time));
-    if (fgets(input, sizeof(input), stdin) != NULL) {
-        trim_spaces(input);
-        if (input[0] != '\0') {
-            if (!parse_datetime(input, NULL, 0)) {
-                print_error("结束时间格式错误。");
-                wait_enter();
-                return;
-            }
+    snprintf(prompt, sizeof(prompt), "结束时间 [%s]：", show_empty(updated.end_time));
+    if (!input_line_or_cancel(prompt, input, MAX_LEN)) {
+        return;
+    }
+    if (input[0] != '\0') {
+        if (!parse_datetime(input, NULL, 0)) {
+            print_error("结束时间格式错误。");
+            wait_enter();
+            return;
+        }
 
-            safe_copy(item->end_time, input, MAX_LEN);
-            list->dirty = 1;
+        if (strcmp(updated.end_time, input) != 0) {
+            safe_copy(updated.end_time, input, MAX_LEN);
+            changed = 1;
         }
     }
 
     time_t start_time = 0;
     time_t end_time = 0;
-    parse_datetime(item->start_time, &start_time, 0);
-    parse_datetime(item->end_time, &end_time, 0);
+    parse_datetime(updated.start_time, &start_time, 0);
+    parse_datetime(updated.end_time, &end_time, 0);
 
     if (difftime(end_time, start_time) < 0) {
         print_error("结束时间不能早于开始时间。");
@@ -297,37 +360,49 @@ static void modify_schedule_ui(const char *data_file, ScheduleList *list, int in
         return;
     }
 
-    printf("地点 [%s]：", show_empty(item->location));
-    if (fgets(input, sizeof(input), stdin) != NULL) {
-        trim_spaces(input);
-
-        if (strcmp(input, "-") == 0) {
-            item->location[0] = '\0';
-            list->dirty = 1;
-        } else if (input[0] != '\0') {
-            sanitize_field(input);
-            safe_copy(item->location, input, MAX_LEN);
-            list->dirty = 1;
+    snprintf(prompt, sizeof(prompt), "地点 [%s]：", show_empty(updated.location));
+    if (!input_line_or_cancel(prompt, input, MAX_LEN)) {
+        return;
+    }
+    if (strcmp(input, "-") == 0) {
+        if (updated.location[0] != '\0') {
+            updated.location[0] = '\0';
+            changed = 1;
+        }
+    } else if (input[0] != '\0') {
+        sanitize_field(input);
+        if (strcmp(updated.location, input) != 0) {
+            safe_copy(updated.location, input, MAX_LEN);
+            changed = 1;
         }
     }
 
-    printf("备注 [%s]：", show_empty(item->note));
-    if (fgets(input, sizeof(input), stdin) != NULL) {
-        trim_spaces(input);
-
-        if (strcmp(input, "-") == 0) {
-            item->note[0] = '\0';
-            list->dirty = 1;
-        } else if (input[0] != '\0') {
-            sanitize_field(input);
-            safe_copy(item->note, input, MAX_LEN);
-            list->dirty = 1;
+    snprintf(prompt, sizeof(prompt), "备注 [%s]：", show_empty(updated.note));
+    if (!input_line_or_cancel(prompt, input, MAX_LEN)) {
+        return;
+    }
+    if (strcmp(input, "-") == 0) {
+        if (updated.note[0] != '\0') {
+            updated.note[0] = '\0';
+            changed = 1;
+        }
+    } else if (input[0] != '\0') {
+        sanitize_field(input);
+        if (strcmp(updated.note, input) != 0) {
+            safe_copy(updated.note, input, MAX_LEN);
+            changed = 1;
         }
     }
 
-    if (list->dirty) {
-        get_now_string(item->updated_at, MAX_LEN);
+    if (!changed) {
+        print_warning("没有修改内容。");
+        wait_enter();
+        return;
     }
+
+    get_now_string(updated.updated_at, MAX_LEN);
+    *item = updated;
+    list->dirty = 1;
 
     if (save_if_dirty(data_file, list)) {
         print_success("日程修改成功。");
@@ -340,12 +415,15 @@ static void modify_schedule_ui(const char *data_file, ScheduleList *list, int in
 static void delete_schedule_ui(const char *data_file, ScheduleList *list, int index) {
     clear_screen();
     print_title("删除日程");
+    print_cancel_hint();
 
     print_warning("即将删除以下日程：");
     print_schedule_detail(&list->items[index]);
 
     char confirm[MAX_LEN];
-    input_line("确认删除？输入 y 确认：", confirm, MAX_LEN);
+    if (!input_line_or_cancel("确认删除？输入 y 确认：", confirm, MAX_LEN)) {
+        return;
+    }
 
     if (strcmp(confirm, "y") != 0 && strcmp(confirm, "Y") != 0) {
         print_warning("已取消删除。");
@@ -398,6 +476,7 @@ static void detail_manage_menu(const char *data_file, ScheduleList *list, int id
 
         clear_screen();
         print_title("日程详情");
+        print_cancel_hint();
         print_schedule_detail(&list->items[index]);
 
         printf("\n");
@@ -413,7 +492,9 @@ static void detail_manage_menu(const char *data_file, ScheduleList *list, int id
         printf("0. 返回\n");
 
         char choice[MAX_LEN];
-        input_line("\n请选择操作：", choice, MAX_LEN);
+        if (!input_line_or_cancel("\n请选择操作：", choice, MAX_LEN)) {
+            return;
+        }
 
         if (strcmp(choice, "1") == 0) {
             modify_schedule_ui(data_file, list, index);
@@ -439,7 +520,13 @@ static void open_detail_by_id_prompt(const char *data_file, ScheduleList *list) 
     }
 
     int id = 0;
-    if (!prompt_id("\n请输入要查看详情/管理的日程 ID：", &id)) {
+    int prompt_result = prompt_id("\n请输入要查看详情/管理的日程 ID：", &id);
+
+    if (prompt_result < 0) {
+        return;
+    }
+
+    if (prompt_result == 0) {
         wait_enter();
         return;
     }
@@ -456,6 +543,7 @@ static void open_detail_by_id_prompt(const char *data_file, ScheduleList *list) 
 static void query_all(const char *data_file, ScheduleList *list) {
     clear_screen();
     print_title("全部日程");
+    print_cancel_hint();
 
     if (list->size == 0) {
         print_warning("暂无日程。");
@@ -479,9 +567,12 @@ static void query_all(const char *data_file, ScheduleList *list) {
 static void query_keyword(const char *data_file, ScheduleList *list) {
     clear_screen();
     print_title("按关键词查询日程");
+    print_cancel_hint();
 
     char keyword[MAX_LEN];
-    input_required("请输入关键词：", keyword, MAX_LEN);
+    if (!input_required_or_cancel("请输入关键词：", keyword, MAX_LEN)) {
+        return;
+    }
 
     list_sort_by_start_time(list);
 
@@ -513,12 +604,18 @@ static void query_keyword(const char *data_file, ScheduleList *list) {
 static void query_date_range(const char *data_file, ScheduleList *list) {
     clear_screen();
     print_title("按日期范围查询日程");
+    print_cancel_hint();
 
     char start_text[MAX_LEN];
     char end_text[MAX_LEN];
 
-    input_line("请输入起始日期，可留空，例如 2026-06-01：", start_text, MAX_LEN);
-    input_line("请输入结束日期，可留空，例如 2026-06-30：", end_text, MAX_LEN);
+    if (!input_line_or_cancel("请输入起始日期，可留空，例如 2026-06-01：", start_text, MAX_LEN)) {
+        return;
+    }
+
+    if (!input_line_or_cancel("请输入结束日期，可留空，例如 2026-06-30：", end_text, MAX_LEN)) {
+        return;
+    }
 
     if (start_text[0] == '\0' && end_text[0] == '\0') {
         print_error("起始日期和结束日期不能同时为空。");
@@ -585,6 +682,7 @@ static void query_date_range(const char *data_file, ScheduleList *list) {
 static void query_upcoming(const char *data_file, ScheduleList *list) {
     clear_screen();
     print_title("未来未完成日程");
+    print_cancel_hint();
 
     list_sort_by_start_time(list);
 
@@ -615,15 +713,15 @@ static void query_upcoming(const char *data_file, ScheduleList *list) {
     }
 }
 
-
-
-
 void run_app(const char *data_file) {
+    setup_ctrl_z_cancel();
+
     ScheduleList list;
     list_init(&list);
 
     if (!load_schedules(data_file, &list)) {
         print_error("加载数据失败。");
+        restore_ctrl_z_cancel();
         list_free(&list);
         return;
     }
@@ -633,7 +731,8 @@ void run_app(const char *data_file) {
         print_title("交互式日程管理系统");
 
         printf(C_DIM "数据文件：%s\n" C_RESET, data_file);
-        printf(C_DIM "当前日程数：%zu\n\n" C_RESET, list.size);
+        printf(C_DIM "当前日程数：%zu\n" C_RESET, list.size);
+        printf(C_DIM "提示：按 Ctrl+Z 可取消当前操作；主菜单下不会退出系统。\n\n" C_RESET);
 
         printf("n. 新建日程\n");
         printf("q. 查看全部日程\n");
@@ -645,7 +744,10 @@ void run_app(const char *data_file) {
         char choice[MAX_LEN];
         input_line("\n请选择操作：", choice, MAX_LEN);
 
-        if (strcmp(choice, "n") == 0 || strcmp(choice, "N") == 0) {
+        if (input_cancel_requested()) {
+            print_warning("当前已经是主菜单，无法继续返回。输入 0 可退出系统。");
+            wait_enter();
+        } else if (strcmp(choice, "n") == 0 || strcmp(choice, "N") == 0) {
             add_schedule_ui(data_file, &list);
         } else if (strcmp(choice, "q") == 0 || strcmp(choice, "Q") == 0) {
             query_all(data_file, &list);
@@ -655,7 +757,6 @@ void run_app(const char *data_file) {
             query_date_range(data_file, &list);
         } else if (strcmp(choice, "r") == 0 || strcmp(choice, "R") == 0) {
             query_upcoming(data_file, &list);
-        } else if (strcmp(choice, "f") == 0 || strcmp(choice, "F") == 0) {
         } else if (strcmp(choice, "0") == 0) {
             save_if_dirty(data_file, &list);
             clear_screen();
@@ -667,6 +768,6 @@ void run_app(const char *data_file) {
         }
     }
 
+    restore_ctrl_z_cancel();
     list_free(&list);
 }
-
