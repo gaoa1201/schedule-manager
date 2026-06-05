@@ -472,7 +472,7 @@ static void query_all(const char *data_file, ScheduleList *list) {
 
     list_sort_by_start_time(list);
 
-    int indices[MAX_RESULT_COUNT];
+    int indices[MAX_RESULT_COUNT] = {0};
     size_t result_count = 0;
 
     for (size_t i = 0; i < list->size && result_count < MAX_RESULT_COUNT; i++) {
@@ -492,7 +492,7 @@ static void query_keyword(const char *data_file, ScheduleList *list) {
 
     list_sort_by_start_time(list);
 
-    int indices[MAX_RESULT_COUNT];
+    int indices[MAX_RESULT_COUNT] = {0};
     size_t result_count = 0;
 
     for (size_t i = 0; i < list->size && result_count < MAX_RESULT_COUNT; i++) {
@@ -558,7 +558,7 @@ static void query_date_range(const char *data_file, ScheduleList *list) {
 
     list_sort_by_start_time(list);
 
-    int indices[MAX_RESULT_COUNT];
+    int indices[MAX_RESULT_COUNT] = {0};
     size_t result_count = 0;
 
     for (size_t i = 0; i < list->size && result_count < MAX_RESULT_COUNT; i++) {
@@ -596,7 +596,7 @@ static void query_upcoming(const char *data_file, ScheduleList *list) {
     list_sort_by_start_time(list);
 
     time_t now = time(NULL);
-    int indices[MAX_RESULT_COUNT];
+    int indices[MAX_RESULT_COUNT] = {0};
     size_t result_count = 0;
 
     for (size_t i = 0; i < list->size && result_count < MAX_RESULT_COUNT; i++) {
