@@ -39,13 +39,13 @@ make debug
 ## 运行
 
 ```bash
-./schedule
+./build/schedule
 ```
 
 也可以指定数据文件：
 
 ```bash
-./schedule my_schedules.txt
+./build/schedule my_schedules.txt
 ```
 
 ## 清理
@@ -71,7 +71,7 @@ ID|标题|开始时间|结束时间|地点|备注|状态|创建时间|修改时�
 ## 工程结构
 
 ```text
-schedule_manager_rebuild/
+schedule_manager_project/
 ├── include/
 │   └── schedule.h
 ├── src/
@@ -92,7 +92,6 @@ schedule_manager_rebuild/
 ```text
 1. 新建日程
 2. 查询日程
-3. 查看原始数据文件
 0. 退出系统
 ```
 

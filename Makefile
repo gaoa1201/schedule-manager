@@ -1,7 +1,7 @@
 CC = gcc
-CFLAGS = -std=c11 -Wall -Wextra -Iinclude
+CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Iinclude
 SRC = $(wildcard src/*.c)
-OBJ = $(SRC:.c=.o)
+OBJ = $(patsubst src/%.c,build/%.o,$(SRC))
 TARGET = build/schedule
 
 .PHONY: all release debug clean run
@@ -14,14 +14,17 @@ release: $(TARGET)
 debug: CFLAGS += -g -O0 -DDEBUG
 debug: $(TARGET)
 
-$(TARGET): $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET)
+$(TARGET): $(OBJ) | build
+	$(CC) $(CFLAGS) $(OBJ) -o $@
 
-src/%.o: src/%.c include/schedule.h
+build/%.o: src/%.c include/schedule.h | build
 	$(CC) $(CFLAGS) -c $< -o $@
+
+build:
+	mkdir -p build
 
 run: $(TARGET)
 	./$(TARGET)
 
 clean:
-	rm -f $(OBJ) $(TARGET)
+	rm -rf build

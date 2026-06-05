@@ -1,6 +1,14 @@
-schedule
+# Build outputs
+/build/
+/schedule
 *.o
 *.tmp
-schedules.txt
-newfunc.sh
-build/
+*~
+
+# Local runtime data
+/schedules.txt
+/.local_backup/
+
+# Temporary scripts and backups
+/newfunc.sh
+*.bak
