@@ -96,7 +96,7 @@ static void ncurses_init(void) {
     if (has_colors()) {
         start_color();
         use_default_colors();
-        init_pair(PAIR_TITLE, COLOR_BLACK, COLOR_CYAN);
+        init_pair(PAIR_TITLE, COLOR_BLUE, -1);
         init_pair(PAIR_SELECTED, COLOR_BLACK, COLOR_WHITE);
         init_pair(PAIR_HINT, COLOR_CYAN, -1);
         init_pair(PAIR_ERROR, COLOR_RED, -1);
@@ -275,63 +275,51 @@ static int current_list_index(const UiState *state) {
     return state->indices[state->selected];
 }
 
-static const char *filter_name(const UiState *state) {
-    if (state->filter_mode == FILTER_KEYWORD) {
-        return "关键词";
-    }
 
-    if (state->filter_mode == FILTER_DATE_RANGE) {
-        return "日期范围";
-    }
-
-    if (state->filter_mode == FILTER_UPCOMING) {
-        return "未来未完成";
-    }
-
-    return "全部";
-}
 
 static void draw_main_screen(UiState *state) {
     int rows = 0;
     int cols = 0;
-    int table_top = 4;
-    int help_row = 0;
+    int header_y = 2;
+    int table_top = 3;
+    int help_top = 0;
     int visible_rows = 0;
+
+    const int x_mark = 1;
+    const int x_id = 3;
+    const int x_title = 9;
+    const int x_start = 36;
+    const int x_end = 58;
+    const int x_status = 80;
 
     getmaxyx(stdscr, rows, cols);
     erase();
 
-    if (rows < 12 || cols < 72) {
-        mvprintw(0, 0, "终端窗口太小，请放大到至少 72x12。当前：%dx%d", cols, rows);
+    if (rows < 12 || cols < 96) {
+        attron(COLOR_PAIR(PAIR_ERROR) | A_BOLD);
+        mvprintw(0, 0, "终端窗口太小，请放大到至少 96x12。当前：%dx%d", cols, rows);
+        attroff(COLOR_PAIR(PAIR_ERROR) | A_BOLD);
         refresh();
         return;
     }
 
     attron(COLOR_PAIR(PAIR_TITLE) | A_BOLD);
-    mvhline(0, 0, ' ', cols);
-    mvprintw(0, 2, "日程管理系统 - ncurses 全屏界面");
-    mvprintw(0, cols - 18, "^X 退出");
+    mvprintw(0, 2, "日程管理系统");
     attroff(COLOR_PAIR(PAIR_TITLE) | A_BOLD);
 
-    mvprintw(1, 2, "数据文件：%s", state->data_file);
-    mvprintw(1, cols - 34, "总数：%zu 当前：%zu 筛选：%s%s",
-             state->list->size,
-             state->result_count,
-             filter_name(state),
-             state->list->dirty ? " *未保存" : "");
+    mvhline(header_y - 1, 0, '-', cols);
+    attron(A_BOLD);
+    mvprintw(header_y, x_mark, " ");
+    mvprintw(header_y, x_id, "ID");
+    mvprintw(header_y, x_title, "标题");
+    mvprintw(header_y, x_start, "开始时间");
+    mvprintw(header_y, x_end, "结束时间");
+    mvprintw(header_y, x_status, "状态");
+    attroff(A_BOLD);
+    mvhline(header_y + 1, 0, '-', cols);
 
-    if (state->filter_mode == FILTER_KEYWORD) {
-        mvprintw(2, 2, "关键词：%s", state->keyword);
-    } else if (state->filter_mode == FILTER_DATE_RANGE) {
-        mvprintw(2, 2, "日期范围：%s ~ %s", show_empty(state->range_start), show_empty(state->range_end));
-    } else {
-        mvprintw(2, 2, "提示：方向键移动，Enter 查看详情。Ctrl+Z 在主界面用于返回全部日程。");
-    }
-
-    mvhline(3, 0, '-', cols);
-    mvprintw(3, 1, "%-5s %-22s %-17s %-17s %-8s", "ID", "标题", "开始时间", "结束时间", "状态");
-
-    visible_rows = rows - 8;
+    help_top = rows - 5;
+    visible_rows = help_top - table_top;
 
     if (visible_rows < 1) {
         visible_rows = 1;
@@ -361,45 +349,37 @@ static void draw_main_screen(UiState *state) {
         Schedule *item = &state->list->items[state->indices[result_pos]];
 
         if (result_pos == state->selected) {
-            attron(COLOR_PAIR(PAIR_SELECTED) | A_BOLD);
-            mvhline(y, 0, ' ', cols);
-        }
-
-        mvprintw(y, 1, "%-5d", item->id);
-        draw_text_limited(y, 7, show_empty(item->title), 22);
-        draw_text_limited(y, 30, show_empty(item->start_time), 17);
-        draw_text_limited(y, 48, show_empty(item->end_time), 17);
-
-        if (result_pos == state->selected) {
-            draw_text_limited(y, 66, show_empty(item->status), 8);
-            attroff(COLOR_PAIR(PAIR_SELECTED) | A_BOLD);
-        } else {
-            draw_status_text(y, 66, show_empty(item->status), 8);
-        }
-    }
-
-    help_row = rows - 3;
-    mvhline(help_row - 1, 0, '-', cols);
-
-    if (state->message[0] != '\0') {
-        if (state->message_is_error) {
-            attron(COLOR_PAIR(PAIR_ERROR) | A_BOLD);
-        } else {
             attron(COLOR_PAIR(PAIR_SUCCESS) | A_BOLD);
-        }
-
-        draw_text_limited(help_row - 1, 2, state->message, cols - 4);
-
-        if (state->message_is_error) {
-            attroff(COLOR_PAIR(PAIR_ERROR) | A_BOLD);
-        } else {
+            mvaddch(y, x_mark, '*');
             attroff(COLOR_PAIR(PAIR_SUCCESS) | A_BOLD);
         }
+
+        mvprintw(y, x_id, "%-4d", item->id);
+        draw_text_limited(y, x_title, show_empty(item->title), x_start - x_title - 2);
+        draw_text_limited(y, x_start, show_empty(item->start_time), x_end - x_start - 2);
+        draw_text_limited(y, x_end, show_empty(item->end_time), x_status - x_end - 2);
+        draw_status_text(y, x_status, show_empty(item->status), cols - x_status - 1);
     }
 
+    mvhline(help_top - 1, 0, '-', cols);
+
     attron(COLOR_PAIR(PAIR_HINT));
-    mvprintw(help_row, 2, "^N新建 ^F搜索 ^R日期 ^U未来 ^A全部 ^E编辑 ^D删除 ^T完成/未完成");
-    mvprintw(help_row + 1, 2, "Enter详情 ↑↓移动 PgUp/PgDn翻页 ^S保存 ^Z取消/返回 ^X退出");
+    mvprintw(help_top,     2, "^N 新建");
+    mvprintw(help_top,    16, "^F 搜索");
+    mvprintw(help_top,    30, "^R 日期");
+    mvprintw(help_top,    44, "^U 未来");
+    mvprintw(help_top,    58, "^A 全部");
+
+    mvprintw(help_top + 1, 2, "^E 编辑");
+    mvprintw(help_top + 1,16, "^D 删除");
+    mvprintw(help_top + 1,30, "^T 切换状态");
+    mvprintw(help_top + 1,50, "^S 保存");
+
+    mvprintw(help_top + 2, 2, "Enter 详情");
+    mvprintw(help_top + 2,18, "↑/↓ 移动");
+    mvprintw(help_top + 2,34, "PgUp/PgDn 翻页");
+    mvprintw(help_top + 2,56, "^Z 返回/取消");
+    mvprintw(help_top + 2,74, "^X 退出");
     attroff(COLOR_PAIR(PAIR_HINT));
 
     refresh();
@@ -596,9 +576,10 @@ static void draw_detail_screen(const Schedule *item) {
     erase();
 
     attron(COLOR_PAIR(PAIR_TITLE) | A_BOLD);
-    mvhline(0, 0, ' ', cols);
     mvprintw(0, 2, "日程详情");
     attroff(COLOR_PAIR(PAIR_TITLE) | A_BOLD);
+
+    mvhline(1, 0, '-', cols);
 
     mvprintw(y++, 3, "ID       ：%d", item->id);
     mvprintw(y++, 3, "标题     ：%s", show_empty(item->title));
@@ -613,9 +594,15 @@ static void draw_detail_screen(const Schedule *item) {
     mvprintw(y++, 3, "备注：");
     draw_text_limited(y++, 5, show_empty(item->note), cols - 10);
 
-    mvhline(rows - 3, 0, '-', cols);
+    mvhline(rows - 4, 0, '-', cols);
+
     attron(COLOR_PAIR(PAIR_HINT));
-    mvprintw(rows - 2, 2, "^E编辑 ^D删除 ^T完成/未完成 ^Z返回 Enter返回");
+    mvprintw(rows - 3, 2, "^E 编辑");
+    mvprintw(rows - 3, 16, "^D 删除");
+    mvprintw(rows - 3, 30, "^T 切换状态");
+
+    mvprintw(rows - 2, 2, "^Z 返回");
+    mvprintw(rows - 2, 16, "Enter 返回");
     attroff(COLOR_PAIR(PAIR_HINT));
 
     refresh();
