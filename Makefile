@@ -3,6 +3,7 @@ CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Iinclude
 SRC = $(wildcard src/*.c)
 OBJ = $(patsubst src/%.c,build/%.o,$(SRC))
 TARGET = build/schedule
+LDLIBS = -lncursesw
 
 .PHONY: all release debug clean run
 
@@ -15,7 +16,7 @@ debug: CFLAGS += -g -O0 -DDEBUG
 debug: $(TARGET)
 
 $(TARGET): $(OBJ) | build
-	$(CC) $(CFLAGS) $(OBJ) -o $@
+	$(CC) $(CFLAGS) $(OBJ) -o $@ $(LDLIBS)
 
 build/%.o: src/%.c include/schedule.h | build
 	$(CC) $(CFLAGS) -c $< -o $@
