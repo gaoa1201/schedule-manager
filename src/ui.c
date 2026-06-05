@@ -97,11 +97,11 @@ static void print_schedule_detail(const Schedule *item) {
 }
 
 static void print_schedule_brief(const Schedule *item) {
-    printf(C_DIM "[%d]" C_RESET " %s ~ %s | %s | ",
+    printf(C_DIM "[%d]" C_RESET " %s | %s ~ %s | ",
            item->id,
+           show_empty(item->title),
            show_empty(item->start_time),
-           show_empty(item->end_time),
-           show_empty(item->title));
+           show_empty(item->end_time));
 
     if (strcmp(item->status, "已完成") == 0) {
         printf(C_GREEN "%s" C_RESET, item->status);
@@ -236,7 +236,7 @@ static void show_result_list(ScheduleList *list, const int *indices, size_t resu
     }
 
     for (size_t i = 0; i < result_count; i++) {
-        print_schedule_summary(&list->items[indices[i]]);
+        print_schedule_brief(&list->items[indices[i]]);
     }
 }
 
@@ -673,7 +673,6 @@ void run_app(const char *data_file) {
         printf("w. 按关键词查询\n");
         printf("e. 按日期范围查询\n");
         printf("r. 查看未来未完成日程\n");
-        printf("t. 按 ID 直接查看详情/管理\n");
         printf("f. 查看原始数据文件\n");
         printf("0. 退出系统\n");
 
@@ -690,11 +689,6 @@ void run_app(const char *data_file) {
             query_date_range(data_file, &list);
         } else if (strcmp(choice, "r") == 0 || strcmp(choice, "R") == 0) {
             query_upcoming(data_file, &list);
-        } else if (strcmp(choice, "t") == 0 || strcmp(choice, "T") == 0) {
-            clear_screen();
-            print_title("按 ID 查看详情/管理");
-            show_brief_list(&list);
-            open_detail_by_id_prompt(data_file, &list);
         } else if (strcmp(choice, "f") == 0 || strcmp(choice, "F") == 0) {
             show_raw_file(data_file);
         } else if (strcmp(choice, "0") == 0) {

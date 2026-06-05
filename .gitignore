@@ -3,3 +3,4 @@ schedule
 *.tmp
 schedules.txt
 newfunc.sh
+build/

@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -Iinclude
 SRC = $(wildcard src/*.c)
 OBJ = $(SRC:.c=.o)
-TARGET = schedule
+TARGET = build/schedule
 
 .PHONY: all release debug clean run
 
