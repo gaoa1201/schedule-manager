@@ -27,4 +27,5 @@ run: $(TARGET)
 	./$(TARGET)
 
 clean:
-	rm -rf build
+	rm -f $(OBJ) $(TARGET)
+	-rmdir build 2>/dev/null || true
