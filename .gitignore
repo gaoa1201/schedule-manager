@@ -2,3 +2,4 @@ schedule
 *.o
 *.tmp
 schedules.txt
+newfunc.sh
