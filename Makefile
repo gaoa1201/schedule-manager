@@ -15,10 +15,12 @@ release: $(TARGET)
 debug: CFLAGS += -g -O0 -DDEBUG
 debug: $(TARGET)
 
-$(TARGET): $(OBJ) | build
+$(TARGET): $(OBJ)
+	mkdir -p build
 	$(CC) $(CFLAGS) $(OBJ) -o $@ $(LDLIBS)
 
-build/%.o: src/%.c include/schedule.h | build
+build/%.o: src/%.c include/schedule.h
+	mkdir -p build
 	$(CC) $(CFLAGS) -c $< -o $@
 
 build:
@@ -29,4 +31,6 @@ run: $(TARGET)
 
 clean:
 	rm -f $(OBJ) $(TARGET)
-	-rmdir build 2>/dev/null || true
+
+fixtime:
+	find . -type f -exec touch {} +
